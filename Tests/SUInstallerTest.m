@@ -12,12 +12,50 @@
 #import "SUInstaller.h"
 #import "SUInstallerProtocol.h"
 #import <unistd.h>
+#import "../Sparkle/Autoupdate/SURunningHost.h"
+
+@interface SURunningHostFixture : NSObject
+@property (nonatomic, copy) NSURL *bundleURL;
+@property (nonatomic) pid_t processIdentifier;
+@property (nonatomic, getter=isTerminated) BOOL terminated;
+@end
+
+@implementation SURunningHostFixture
+@end
 
 @interface SUInstallerTest : XCTestCase
 
 @end
 
 @implementation SUInstallerTest
+
+- (void)testOnlyLiveInstancesOfTheSameBundleBlockInstallation
+{
+    NSURL *host = [NSURL fileURLWithPath:@"/Applications/Browser.app" isDirectory:YES];
+    SURunningHostFixture *instance = [[SURunningHostFixture alloc] init];
+    instance.processIdentifier = getpid();
+    instance.bundleURL = host;
+    NSArray *applications = @[instance];
+
+    XCTAssertFalse(SUHostIsRunningAtURL(host, @[]));
+    XCTAssertTrue(SUHostIsRunningAtURL(host, applications));
+    instance.terminated = YES;
+    XCTAssertFalse(SUHostIsRunningAtURL(host, applications));
+    instance.terminated = NO;
+
+    // A stale Launch Services entry can outlive its process.
+    NSTask *task = [[NSTask alloc] init];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/true"];
+    NSError *error = nil;
+    XCTAssertTrue([task launchAndReturnError:&error]);
+    [task waitUntilExit];
+    instance.processIdentifier = task.processIdentifier;
+    XCTAssertFalse(SUHostIsRunningAtURL(host, applications));
+
+    instance.processIdentifier = getpid();
+    instance.bundleURL = [NSURL fileURLWithPath:@"/Other/Browser.app" isDirectory:YES];
+    XCTAssertFalse(SUHostIsRunningAtURL(host, applications));
+}
 
 - (void)setUp
 {

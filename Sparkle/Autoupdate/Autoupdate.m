@@ -8,6 +8,7 @@
 #import "SULog.h"
 #import "SUInstallerProtocol.h"
 #import "TerminationListener.h"
+#import "SURunningHost.h"
 
 #include <unistd.h>
 
@@ -87,7 +88,7 @@ static const NSTimeInterval SUTerminationTimeDelay = 0.5;
         
         if (!terminationSuccess) {
             SULog(SULogLevelError, @"Failed to listen for application termination");
-            // Continue on with the installation anyway?
+            exit(EXIT_FAILURE);
         }
 
         if (self.shouldShowUI) {
@@ -156,6 +157,13 @@ static const NSTimeInterval SUTerminationTimeDelay = 0.5;
                 self.statusController.progressValue = progress * 100.0;
             });
         };
+
+        // Check again after staging in case the host was reopened during the update.
+        NSString *identifier = theBundle.bundleIdentifier;
+        if (identifier.length > 0 && SUHostIsRunningAtURL(theBundle.bundleURL, [NSRunningApplication runningApplicationsWithBundleIdentifier:identifier])) {
+            SULog(SULogLevelDefault, @"Skipping update because another instance is using %@", self.hostPath);
+            exit(EXIT_FAILURE);
+        }
 
         NSError *finalInstallationError = nil;
         if (![installer performFinalInstallationProgressBlock:progressBlock error:&finalInstallationError]) {
